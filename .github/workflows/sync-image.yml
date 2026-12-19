@@ -38,29 +38,6 @@ jobs:
           printf '%s' "$GHCR_TOKEN" | skopeo login ghcr.io --username "$GHCR_ACTOR" --password-stdin
           skopeo copy --all --retry-times 3 "$SOURCE_IMAGE" "$TARGET_IMAGE"
 
-      - name: Make GHCR package public
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          # The user-scoped package settings endpoint is not in the public REST
-          # docs. Try both authenticated-user and explicit-owner forms; the
-          # publishing token is accepted when the package belongs to this repo.
-          ok=0
-          for endpoint in \
-            "/user/packages/container/artex-sandbox" \
-            "/users/${GITHUB_REPOSITORY_OWNER}/packages/container/artex-sandbox"; do
-            echo "Trying PATCH $endpoint"
-            if gh api --method PATCH "$endpoint" -f visibility=public; then
-              ok=1
-              break
-            fi
-          done
-          if [ "$ok" != 1 ]; then
-            echo "::error::Unable to change GHCR package visibility through the GitHub API; set it to public in the package settings page: https://github.com/users/${GITHUB_REPOSITORY_OWNER}/packages/container/artex-sandbox/settings"
-            exit 1
-          fi
-
       - name: Verify anonymous pull, platforms and upstream digest
         run: |
           set -euo pipefail

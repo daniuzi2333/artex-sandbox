@@ -14,9 +14,12 @@ Public mirror of the upstream ARTEX sandbox container image:
 docker pull ghcr.io/daniuzi2333/artex-sandbox:latest
 ```
 
-The GHCR package is public and can be pulled anonymously. The workflow copies the
-upstream OCI index with all platforms and attestations; the resulting image digest
-matches the upstream `ruoji6/artex-sandbox:latest` digest at sync time.
+The GHCR package must be set to **Public** once in its
+[package settings](https://github.com/users/daniuzi2333/packages/container/artex-sandbox/settings);
+the workflow cannot change package visibility. Once public, it can be pulled
+anonymously. The workflow copies the upstream OCI index with all platforms and
+attestations; the resulting image digest matches the upstream
+`ruoji6/artex-sandbox:latest` digest at sync time.
 
 ## Sync
 
@@ -25,8 +28,9 @@ It runs when the workflow file is pushed to `main`, or manually from the Actions
 ("Run workflow"). It does not run on a schedule, so a new upstream image is picked up
 only when the workflow is dispatched.
 
-The workflow then marks the GHCR package public and verifies an anonymous manifest
-request, both required platforms, and that the GHCR digest equals the upstream digest.
+After copying, the workflow verifies an anonymous manifest request, both required
+platforms, and that the GHCR digest equals the upstream digest. The verification
+fails until the package is public.
 
 ## Scope
 
