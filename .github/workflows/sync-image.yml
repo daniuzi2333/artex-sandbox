@@ -1,0 +1,81 @@
+name: Sync sandbox image
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/sync-image.yml
+
+concurrency:
+  group: sync-sandbox-image
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  SOURCE_IMAGE: docker.io/ruoji6/artex-sandbox:latest
+  TARGET_IMAGE: ghcr.io/daniuzi2333/artex-sandbox:latest
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install skopeo
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq skopeo
+
+      - name: Copy multi-arch image from upstream to GHCR
+        env:
+          GHCR_ACTOR: ${{ github.actor }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GHCR_TOKEN" | skopeo login ghcr.io --username "$GHCR_ACTOR" --password-stdin
+          skopeo copy --all --retry-times 3 "$SOURCE_IMAGE" "$TARGET_IMAGE"
+
+      - name: Make GHCR package public
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --method PATCH "/user/packages/container/artex-sandbox/visibility" -f visibility=public --silent
+
+      - name: Verify anonymous pull, platforms and upstream digest
+        run: |
+          set -euo pipefail
+          upstream_token=$(curl -fsSL "https://auth.docker.io/token?service=registry.docker.io&scope=repository:ruoji6/artex-sandbox:pull" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
+          curl -fsSL -D /tmp/upstream.headers -H "Authorization: Bearer $upstream_token" -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json" "https://registry-1.docker.io/v2/ruoji6/artex-sandbox/manifests/latest" -o /tmp/upstream-manifest.json
+          ghcr_token=$(curl -fsSL "https://ghcr.io/token?scope=repository:daniuzi2333/artex-sandbox:pull" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
+          curl -fsSL -D /tmp/ghcr.headers -H "Authorization: Bearer $ghcr_token" -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json" "https://ghcr.io/v2/daniuzi2333/artex-sandbox/manifests/latest" -o /tmp/ghcr-manifest.json
+          python3 - <<'PY'
+          import json
+          import sys
+
+          def digest(path):
+              with open(path, encoding='utf-8') as f:
+                  for line in f:
+                      if line.lower().startswith('docker-content-digest:'):
+                          return line.split(':', 1)[1].strip()
+              raise SystemExit(f'missing Docker-Content-Digest in {path}')
+
+          upstream = digest('/tmp/upstream.headers')
+          mirrored = digest('/tmp/ghcr.headers')
+          if upstream != mirrored:
+              raise SystemExit(f'digest mismatch: upstream={upstream} ghcr={mirrored}')
+
+          with open('/tmp/ghcr-manifest.json', encoding='utf-8') as f:
+              manifest = json.load(f)
+          platforms = sorted(
+              f"{m.get('platform', {}).get('os')}/{m.get('platform', {}).get('architecture')}"
+              for m in manifest.get('manifests', [])
+              if m.get('platform', {}).get('architecture') not in (None, 'unknown')
+          )
+          if 'linux/amd64' not in platforms or 'linux/arm64' not in platforms:
+              raise SystemExit(f'unexpected platforms: {platforms}')
+          print(f'public anonymous pull OK; digest={mirrored}; platforms={platforms}')
+          PY
