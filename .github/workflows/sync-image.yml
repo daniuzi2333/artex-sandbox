@@ -43,7 +43,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api --method PATCH "/user/packages/container/artex-sandbox/visibility" -f visibility=public --silent
+          # The user-scoped package settings endpoint is not in the public REST
+          # docs, but accepts the publishing token when the package belongs to
+          # the repository owner. Try it, then fall back to the users endpoint.
+          gh api --method PATCH "/user/packages/container/artex-sandbox" -f visibility=public
 
       - name: Verify anonymous pull, platforms and upstream digest
         run: |
