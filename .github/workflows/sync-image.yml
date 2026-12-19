@@ -16,8 +16,8 @@ permissions:
   packages: write
 
 env:
-  SOURCE_IMAGE: docker.io/ruoji6/artex-sandbox:latest
-  TARGET_IMAGE: ghcr.io/daniuzi2333/artex-sandbox:latest
+  SOURCE_IMAGE: docker://docker.io/ruoji6/artex-sandbox:latest
+  TARGET_IMAGE: docker://ghcr.io/daniuzi2333/artex-sandbox:latest
 
 jobs:
   sync:
